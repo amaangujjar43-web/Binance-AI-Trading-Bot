@@ -3,7 +3,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI Futures Demo Trading</title>
 <style>
 *{box-sizing:border-box}
@@ -12,55 +12,51 @@ h1{text-align:center;color:#f0b90b}
 .card{background:#1c2638;padding:18px;margin:14px 0;border-radius:12px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .value{font-size:23px;font-weight:bold;color:#00d68f}
-.price{font-size:30px;color:#f0b90b}
+.price{font-size:29px;color:#f0b90b}
 input{width:100%;padding:12px;margin:8px 0;background:#101522;color:white;border:1px solid #526078;border-radius:7px}
 button{padding:13px;border:0;border-radius:7px;color:white;font-weight:bold;cursor:pointer}
-.buy{background:#008f65}
-.sell{background:#d64545}
+.buy{background:#008f65}.sell{background:#d64545}
 .close{background:#e09b25;width:100%;margin-top:12px}
 .small{color:#aab4c5;font-size:13px}
-table{width:100%;border-collapse:collapse;font-size:13px}
-td,th{padding:9px;border-bottom:1px solid #39445a;text-align:left}
+table{width:100%;border-collapse:collapse;font-size:12px}
+td,th{padding:8px;border-bottom:1px solid #39445a;text-align:left}
 </style>
 </head>
 <body>
-
 <h1>BINANCE AI FUTURES DEMO</h1>
 
 <div class="card">
 <h2>BTC / USDT</h2>
 <div class="price" id="price">Loading...</div>
-<p class="small">Live public market price</p>
+<p class="small">Public market price</p>
 </div>
 
 <div class="grid">
-<div class="card">
-<p>Demo Balance</p>
-<div class="value" id="balance">$10,000</div>
-</div>
-<div class="card">
-<p>Unrealized P/L</p>
-<div class="value" id="pnl">$0.00</div>
-</div>
+<div class="card">Demo Balance<div class="value" id="balance">$10,000</div></div>
+<div class="card">Unrealized P/L<div class="value" id="pnl">$0</div></div>
 </div>
 
 <div class="card">
 <h2>Demo Trading</h2>
 <label>Margin (USDT)</label>
-<input type="number" id="margin" value="100" min="1">
-<label>Leverage</label>
-<input type="number" id="leverage" value="5" min="1" max="20">
+<input id="margin" type="number" value="100" min="1">
+<label>Leverage (1–20)</label>
+<input id="leverage" type="number" value="5" min="1" max="20">
+<label>Stop Loss Price (optional)</label>
+<input id="sl" type="number" placeholder="Example: 85000">
+<label>Take Profit Price (optional)</label>
+<input id="tp" type="number" placeholder="Example: 95000">
 <div class="grid">
 <button class="buy" onclick="openTrade('LONG')">BUY / LONG</button>
 <button class="sell" onclick="openTrade('SHORT')">SELL / SHORT</button>
 </div>
-<p class="small">Demo only. No real Binance orders.</p>
+<p class="small">Paper trading only. No real orders.</p>
 </div>
 
 <div class="card">
 <h2>Open Position</h2>
 <div id="position">No open position</div>
-<button class="close" onclick="closeTrade()">CLOSE POSITION</button>
+<button class="close" onclick="closeTrade('MANUAL')">CLOSE POSITION</button>
 </div>
 
 <div class="card">
@@ -69,12 +65,12 @@ td,th{padding:9px;border-bottom:1px solid #39445a;text-align:left}
 </div>
 
 <script>
-let price = 0;
-let balance = Number(localStorage.getItem('demoBalance')) || 10000;
-let position = JSON.parse(localStorage.getItem('demoPosition')) || null;
-let history = JSON.parse(localStorage.getItem('demoHistory')) || [];
+let price=0;
+let balance=Number(localStorage.getItem('demoBalance'))||10000;
+let position=JSON.parse(localStorage.getItem('demoPosition'))||null;
+let history=JSON.parse(localStorage.getItem('demoHistory'))||[];
 
-function saveData(){
+function save(){
  localStorage.setItem('demoBalance',balance);
  localStorage.setItem('demoPosition',JSON.stringify(position));
  localStorage.setItem('demoHistory',JSON.stringify(history));
@@ -82,10 +78,11 @@ function saveData(){
 
 async function updatePrice(){
  try{
-  const r=await fetch('https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT');
-  const d=await r.json();
+  let r=await fetch('https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT');
+  let d=await r.json();
   price=Number(d.price);
   document.getElementById('price').innerText='$'+price.toLocaleString();
+  checkStops();
   render();
  }catch(e){
   document.getElementById('price').innerText='Price unavailable';
@@ -93,93 +90,78 @@ async function updatePrice(){
 }
 
 function openTrade(side){
- if(!price){alert('Market price not available yet');return}
- if(position){alert('Close your current position first');return}
+ if(!price){alert('Wait for market price');return}
+ if(position){alert('Close existing position first');return}
+ let m=Number(document.getElementById('margin').value);
+ let l=Number(document.getElementById('leverage').value);
+ let sl=Number(document.getElementById('sl').value)||null;
+ let tp=Number(document.getElementById('tp').value)||null;
 
- const margin=Number(document.getElementById('margin').value);
- const leverage=Number(document.getElementById('leverage').value);
-
- if(!margin || margin<=0 || !leverage || leverage<1 || leverage>20){
-  alert('Enter valid margin and leverage (1 to 20)');
-  return;
+ if(!m||m<=0||m>balance||!l||l<1||l>20){
+  alert('Enter valid margin and leverage');return;
  }
- if(margin>balance){alert('Insufficient demo balance');return}
-
- position={
-  side:side,
-  margin:margin,
-  leverage:leverage,
-  entry:price,
-  quantity:(margin*leverage)/price
- };
-
- balance-=margin;
- saveData();
+ if(side==='LONG'&&((sl&&sl>=price)||(tp&&tp<=price))){
+  alert('LONG: SL must be below entry and TP above entry');return;
+ }
+ if(side==='SHORT'&&((sl&&sl<=price)||(tp&&tp>=price))){
+  alert('SHORT: SL must be above entry and TP below entry');return;
+ }
+ position={side,margin:m,leverage:l,entry:price,
+ quantity:m*l/price,sl,tp};
+ balance-=m;
+ save();
  render();
 }
 
 function getPnl(){
- if(!position || !price)return 0;
- const change=position.side==='LONG'
-  ? price-position.entry
-  : position.entry-price;
- return change*position.quantity;
+ if(!position||!price)return 0;
+ let diff=position.side==='LONG'?price-position.entry:position.entry-price;
+ return diff*position.quantity;
 }
 
-function closeTrade(){
- if(!position){alert('No open position');return}
- const pnl=getPnl();
+function checkStops(){
+ if(!position||!price)return;
+ let hitSL=position.sl&&(position.side==='LONG'?price<=position.sl:price>=position.sl);
+ let hitTP=position.tp&&(position.side==='LONG'?price>=position.tp:price<=position.tp);
+ if(hitSL)closeTrade('STOP LOSS');
+ else if(hitTP)closeTrade('TAKE PROFIT');
+}
+
+function closeTrade(reason){
+ if(!position||!price)return;
+ let pnl=getPnl();
  balance+=position.margin+pnl;
-
- history.unshift({
-  side:position.side,
-  entry:position.entry,
-  exit:price,
-  pnl:pnl,
-  date:new Date().toLocaleString()
- });
-
- history=history.slice(0,20);
+ history.unshift({side:position.side,entry:position.entry,
+ exit:price,pnl,reason,date:new Date().toLocaleString()});
+ history=history.slice(0,30);
  position=null;
- saveData();
+ save();
  render();
 }
 
 function render(){
  document.getElementById('balance').innerText='$'+balance.toFixed(2);
-
- const pnl=getPnl();
- const pnlElement=document.getElementById('pnl');
- pnlElement.innerText=(pnl>=0?'+$':'-$')+Math.abs(pnl).toFixed(2);
-
+ document.getElementById('pnl').innerText='$'+getPnl().toFixed(2);
  if(position){
   document.getElementById('position').innerHTML=
-   '<b>'+position.side+'</b><br>'+
-   'Entry: $'+position.entry.toFixed(2)+'<br>'+
-   'Margin: $'+position.margin.toFixed(2)+'<br>'+
-   'Leverage: '+position.leverage+'x<br>'+
-   'Quantity: '+position.quantity.toFixed(6)+' BTC<br>'+
-   'Current P/L: $'+pnl.toFixed(2);
+  '<b>'+position.side+'</b><br>Entry: $'+position.entry.toFixed(2)+
+  '<br>Margin: $'+position.margin.toFixed(2)+
+  '<br>Leverage: '+position.leverage+'x'+
+  '<br>Stop Loss: '+(position.sl||'Not set')+
+  '<br>Take Profit: '+(position.tp||'Not set')+
+  '<br>Current P/L: $'+getPnl().toFixed(2);
  }else{
   document.getElementById('position').innerText='No open position';
  }
-
- if(history.length){
-  document.getElementById('history').innerHTML=
-   '<table><tr><th>Side</th><th>P/L</th><th>Date</th></tr>'+
-   history.map(t=>
-    '<tr><td>'+t.side+'</td><td>$'+t.pnl.toFixed(2)+
-    '</td><td>'+t.date+'</td></tr>'
-   ).join('')+'</table>';
- }else{
-  document.getElementById('history').innerText='No trades yet';
- }
+ document.getElementById('history').innerHTML=history.length?
+ '<table><tr><th>Side</th><th>P/L</th><th>Reason</th><th>Date</th></tr>'+
+ history.map(t=>'<tr><td>'+t.side+'</td><td>$'+t.pnl.toFixed(2)+
+ '</td><td>'+t.reason+'</td><td>'+t.date+'</td></tr>').join('')+
+ '</table>':'No trades yet';
 }
-
 updatePrice();
 setInterval(updatePrice,5000);
 render();
 </script>
-
 </body>
 </html>
