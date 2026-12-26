@@ -1,0 +1,79 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Binance AI Trading Dashboard</title>
+<style>
+body {
+  margin: 0;
+  padding: 20px;
+  background: #101522;
+  color: white;
+  font-family: Arial, sans-serif;
+}
+h1 { color: #f0b90b; text-align: center; }
+.card {
+  background: #1c2638;
+  padding: 20px;
+  margin: 15px 0;
+  border-radius: 12px;
+}
+.price { color: #00d68f; font-size: 28px; }
+button {
+  padding: 14px 25px;
+  border: none;
+  border-radius: 8px;
+  color: white;
+  font-size: 16px;
+  margin: 5px;
+}
+.buy { background: #008f65; }
+.sell { background: #d64545; }
+</style>
+</head>
+<body>
+
+<h1>BINANCE AI TRADING</h1>
+
+<div class="card">
+<h2>BTC / USDT</h2>
+<div class="price" id="price">Loading...</div>
+<p>Market Price (Public Data)</p>
+</div>
+
+<div class="card">
+<h2>AI Trading Signal</h2>
+<p id="signal">Waiting for market data...</p>
+</div>
+
+<div class="card">
+<h2>Demo Trading</h2>
+<button class="buy" onclick="alert('Demo Buy Signal')">BUY</button>
+<button class="sell" onclick="alert('Demo Sell Signal')">SELL</button>
+<p>Demo only - No real trades</p>
+</div>
+
+<script>
+async function updatePrice() {
+  try {
+    const response = await fetch(
+      'https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT'
+    );
+    const data = await response.json();
+    document.getElementById('price').innerText =
+      '$' + Number(data.price).toLocaleString();
+    document.getElementById('signal').innerText =
+      'Market data received. Demo signals only.';
+  } catch (error) {
+    document.getElementById('price').innerText =
+      'Price unavailable';
+  }
+}
+updatePrice();
+setInterval(updatePrice, 10000);
+</script>
+
+</body>
+</html>
