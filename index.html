@@ -4,75 +4,181 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Binance AI Trading Dashboard</title>
+<title>AI Futures Demo Trading</title>
 <style>
-body {
-  margin: 0;
-  padding: 20px;
-  background: #101522;
-  color: white;
-  font-family: Arial, sans-serif;
-}
-h1 { color: #f0b90b; text-align: center; }
-.card {
-  background: #1c2638;
-  padding: 20px;
-  margin: 15px 0;
-  border-radius: 12px;
-}
-.price { color: #00d68f; font-size: 28px; }
-button {
-  padding: 14px 25px;
-  border: none;
-  border-radius: 8px;
-  color: white;
-  font-size: 16px;
-  margin: 5px;
-}
-.buy { background: #008f65; }
-.sell { background: #d64545; }
+*{box-sizing:border-box}
+body{margin:0;padding:18px;background:#101522;color:white;font-family:Arial}
+h1{text-align:center;color:#f0b90b}
+.card{background:#1c2638;padding:18px;margin:14px 0;border-radius:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.value{font-size:23px;font-weight:bold;color:#00d68f}
+.price{font-size:30px;color:#f0b90b}
+input{width:100%;padding:12px;margin:8px 0;background:#101522;color:white;border:1px solid #526078;border-radius:7px}
+button{padding:13px;border:0;border-radius:7px;color:white;font-weight:bold;cursor:pointer}
+.buy{background:#008f65}
+.sell{background:#d64545}
+.close{background:#e09b25;width:100%;margin-top:12px}
+.small{color:#aab4c5;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{padding:9px;border-bottom:1px solid #39445a;text-align:left}
 </style>
 </head>
 <body>
 
-<h1>BINANCE AI TRADING</h1>
+<h1>BINANCE AI FUTURES DEMO</h1>
 
 <div class="card">
 <h2>BTC / USDT</h2>
 <div class="price" id="price">Loading...</div>
-<p>Market Price (Public Data)</p>
+<p class="small">Live public market price</p>
 </div>
 
+<div class="grid">
 <div class="card">
-<h2>AI Trading Signal</h2>
-<p id="signal">Waiting for market data...</p>
+<p>Demo Balance</p>
+<div class="value" id="balance">$10,000</div>
+</div>
+<div class="card">
+<p>Unrealized P/L</p>
+<div class="value" id="pnl">$0.00</div>
+</div>
 </div>
 
 <div class="card">
 <h2>Demo Trading</h2>
-<button class="buy" onclick="alert('Demo Buy Signal')">BUY</button>
-<button class="sell" onclick="alert('Demo Sell Signal')">SELL</button>
-<p>Demo only - No real trades</p>
+<label>Margin (USDT)</label>
+<input type="number" id="margin" value="100" min="1">
+<label>Leverage</label>
+<input type="number" id="leverage" value="5" min="1" max="20">
+<div class="grid">
+<button class="buy" onclick="openTrade('LONG')">BUY / LONG</button>
+<button class="sell" onclick="openTrade('SHORT')">SELL / SHORT</button>
+</div>
+<p class="small">Demo only. No real Binance orders.</p>
+</div>
+
+<div class="card">
+<h2>Open Position</h2>
+<div id="position">No open position</div>
+<button class="close" onclick="closeTrade()">CLOSE POSITION</button>
+</div>
+
+<div class="card">
+<h2>Trade History</h2>
+<div id="history">No trades yet</div>
 </div>
 
 <script>
-async function updatePrice() {
-  try {
-    const response = await fetch(
-      'https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT'
-    );
-    const data = await response.json();
-    document.getElementById('price').innerText =
-      '$' + Number(data.price).toLocaleString();
-    document.getElementById('signal').innerText =
-      'Market data received. Demo signals only.';
-  } catch (error) {
-    document.getElementById('price').innerText =
-      'Price unavailable';
-  }
+let price = 0;
+let balance = Number(localStorage.getItem('demoBalance')) || 10000;
+let position = JSON.parse(localStorage.getItem('demoPosition')) || null;
+let history = JSON.parse(localStorage.getItem('demoHistory')) || [];
+
+function saveData(){
+ localStorage.setItem('demoBalance',balance);
+ localStorage.setItem('demoPosition',JSON.stringify(position));
+ localStorage.setItem('demoHistory',JSON.stringify(history));
 }
+
+async function updatePrice(){
+ try{
+  const r=await fetch('https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT');
+  const d=await r.json();
+  price=Number(d.price);
+  document.getElementById('price').innerText='$'+price.toLocaleString();
+  render();
+ }catch(e){
+  document.getElementById('price').innerText='Price unavailable';
+ }
+}
+
+function openTrade(side){
+ if(!price){alert('Market price not available yet');return}
+ if(position){alert('Close your current position first');return}
+
+ const margin=Number(document.getElementById('margin').value);
+ const leverage=Number(document.getElementById('leverage').value);
+
+ if(!margin || margin<=0 || !leverage || leverage<1 || leverage>20){
+  alert('Enter valid margin and leverage (1 to 20)');
+  return;
+ }
+ if(margin>balance){alert('Insufficient demo balance');return}
+
+ position={
+  side:side,
+  margin:margin,
+  leverage:leverage,
+  entry:price,
+  quantity:(margin*leverage)/price
+ };
+
+ balance-=margin;
+ saveData();
+ render();
+}
+
+function getPnl(){
+ if(!position || !price)return 0;
+ const change=position.side==='LONG'
+  ? price-position.entry
+  : position.entry-price;
+ return change*position.quantity;
+}
+
+function closeTrade(){
+ if(!position){alert('No open position');return}
+ const pnl=getPnl();
+ balance+=position.margin+pnl;
+
+ history.unshift({
+  side:position.side,
+  entry:position.entry,
+  exit:price,
+  pnl:pnl,
+  date:new Date().toLocaleString()
+ });
+
+ history=history.slice(0,20);
+ position=null;
+ saveData();
+ render();
+}
+
+function render(){
+ document.getElementById('balance').innerText='$'+balance.toFixed(2);
+
+ const pnl=getPnl();
+ const pnlElement=document.getElementById('pnl');
+ pnlElement.innerText=(pnl>=0?'+$':'-$')+Math.abs(pnl).toFixed(2);
+
+ if(position){
+  document.getElementById('position').innerHTML=
+   '<b>'+position.side+'</b><br>'+
+   'Entry: $'+position.entry.toFixed(2)+'<br>'+
+   'Margin: $'+position.margin.toFixed(2)+'<br>'+
+   'Leverage: '+position.leverage+'x<br>'+
+   'Quantity: '+position.quantity.toFixed(6)+' BTC<br>'+
+   'Current P/L: $'+pnl.toFixed(2);
+ }else{
+  document.getElementById('position').innerText='No open position';
+ }
+
+ if(history.length){
+  document.getElementById('history').innerHTML=
+   '<table><tr><th>Side</th><th>P/L</th><th>Date</th></tr>'+
+   history.map(t=>
+    '<tr><td>'+t.side+'</td><td>$'+t.pnl.toFixed(2)+
+    '</td><td>'+t.date+'</td></tr>'
+   ).join('')+'</table>';
+ }else{
+  document.getElementById('history').innerText='No trades yet';
+ }
+}
+
 updatePrice();
-setInterval(updatePrice, 10000);
+setInterval(updatePrice,5000);
+render();
 </script>
 
 </body>
